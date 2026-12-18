@@ -1,0 +1,81 @@
+services:
+
+  postgres1:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ipfs
+      POSTGRES_PASSWORD: ipfs123
+      POSTGRES_DB: ipfs_db
+    volumes: #постоянное хранилище
+      - postgres_data1:/var/lib/postgresql/data
+    healthcheck: #механизм проверки работоспособности контейнера
+      test: ["CMD-SHELL", "pg_isready -U ipfs -d ipfs_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres2:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ipfs
+      POSTGRES_PASSWORD: ipfs123
+      POSTGRES_DB: ipfs_db
+    volumes:
+      - postgres_data2:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ipfs -d ipfs_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  ipfs-node1:
+    build:
+      context: .
+      dockerfile: ipfs_node/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://ipfs:ipfs123@postgres1:5432/ipfs_db
+      IPFS_PEER: http://ipfs-node2:8000
+      IPFS_DISCOVERY: ipfs-nodes
+    networks:
+      default:
+        aliases:
+          - ipfs-nodes
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres1:
+        condition: service_healthy
+
+  ipfs-node2:
+    build:
+      context: .
+      dockerfile: ipfs_node/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://ipfs:ipfs123@postgres2:5432/ipfs_db
+      IPFS_PEER: http://ipfs-node1:8000
+      IPFS_DISCOVERY: ipfs-nodes
+    networks:
+      default:
+        aliases:
+          - ipfs-nodes
+    ports:
+      - "8001:8000"
+    depends_on:
+      postgres2:
+        condition: service_healthy
+
+  uploader:
+    build:
+      context: .
+      dockerfile: uploader/Dockerfile
+    environment:
+      IPFS_NODE: http://ipfs-node1:8000
+    ports:
+      - "8002:8000"
+    depends_on:
+      - ipfs-node1
+      - ipfs-node2
+
+volumes:
+  postgres_data1:
+  postgres_data2:
